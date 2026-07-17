@@ -1,5 +1,7 @@
 #include "rmcl_ros/nodes/conversion/pc2_to_o1dn.hpp"
 
+#include <stdexcept>
+
 #include <rmagine/math/types.h>
 #include <rmagine/util/prints.h>
 #include <rmagine/util/StopWatch.hpp>
@@ -51,6 +53,8 @@ void Pc2ToO1DnNode::declareParameters()
   declare_parameter("model.range_min", 0.3);
   declare_parameter("model.range_max", 50.0);
   declare_parameter("debug_cloud", false);
+  // Keep the O1Dn dispatch size stable for GPU backends. Zero disables padding.
+  declare_parameter("fixed_width", 0);
   declare_parameter("height.increment", 1);
   declare_parameter("height.skip_begin", 0);
   declare_parameter("height.skip_end", 0);
@@ -65,6 +69,14 @@ void Pc2ToO1DnNode::fetchParameters()
   scan_.o1dn.info.range_min = get_parameter("model.range_min").as_double();
   scan_.o1dn.info.range_max = get_parameter("model.range_max").as_double();
   debug_cloud_ = get_parameter("debug_cloud").as_bool();
+
+  const int64_t fixed_width = get_parameter("fixed_width").as_int();
+  if(fixed_width < 0)
+  {
+    throw std::invalid_argument("fixed_width must be greater than or equal to zero");
+  }
+  fixed_width_.store(static_cast<size_t>(fixed_width));
+
   filter_options_.range_min = scan_.o1dn.info.range_min;
   filter_options_.range_max = scan_.o1dn.info.range_max;
 
@@ -109,6 +121,17 @@ rcl_interfaces::msg::SetParametersResult Pc2ToO1DnNode::parametersCallback(
     {
       filter_options_.width.skip_end = param.as_int();
     }
+    else if(param.get_name() == "fixed_width")
+    {
+      const int64_t fixed_width = param.as_int();
+      if(fixed_width < 0)
+      {
+        result.successful = false;
+        result.reason = "fixed_width must be greater than or equal to zero";
+        return result;
+      }
+      fixed_width_.store(static_cast<size_t>(fixed_width));
+    }
     else if(param.get_name() == "debug_cloud")
     {
       debug_cloud_ = param.as_bool();
@@ -151,6 +174,74 @@ bool Pc2ToO1DnNode::convert(
   estimateModelAndData(scan_unfiltered.header, scan_unfiltered.o1dn.info, scan_unfiltered.o1dn.data, *pcd);
   
   filter(scan.o1dn, scan_unfiltered.o1dn, filter_options_);
+
+  const size_t fixed_width = fixed_width_.load();
+  if(fixed_width > 0)
+  {
+    auto& info = scan.o1dn.info;
+    auto& data = scan.o1dn.data;
+    const size_t num_measurements = info.width * info.height;
+
+    if(info.height != 1)
+    {
+      RCLCPP_ERROR(
+        get_logger(),
+        "fixed_width currently requires a one-row O1Dn model, but height is %u",
+        info.height);
+      return false;
+    }
+
+    if(num_measurements > fixed_width)
+    {
+      RCLCPP_ERROR(
+        get_logger(),
+        "Filtered cloud has %zu measurements, exceeding fixed_width=%zu; dropping cloud",
+        num_measurements, fixed_width);
+      return false;
+    }
+
+    if(num_measurements < fixed_width)
+    {
+      info.dirs.resize(fixed_width);
+      for(size_t i = num_measurements; i < fixed_width; ++i)
+      {
+        // Vulkan still traces padded rays, so use a finite unit direction.
+        // The zero range marks each padded dataset sample as invalid.
+        info.dirs[i].x = 1.0;
+        info.dirs[i].y = 0.0;
+        info.dirs[i].z = 0.0;
+      }
+
+      data.ranges.resize(fixed_width, 0.0);
+      if(!data.mask.empty())
+      {
+        data.mask.resize(fixed_width, false);
+      }
+      if(!data.normals.empty())
+      {
+        data.normals.resize(fixed_width);
+      }
+      if(!data.colors.empty())
+      {
+        data.colors.resize(fixed_width);
+      }
+      if(!data.stamps.empty())
+      {
+        data.stamps.resize(fixed_width, 0.0);
+      }
+      if(!data.intensities.empty())
+      {
+        data.intensities.resize(fixed_width, 0.0);
+      }
+      if(!data.labels.empty())
+      {
+        data.labels.resize(fixed_width, 0);
+      }
+
+      info.width = fixed_width;
+      info.height = 1;
+    }
+  }
 
   return true;
 }

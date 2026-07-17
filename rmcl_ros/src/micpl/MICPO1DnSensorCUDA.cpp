@@ -182,9 +182,9 @@ void MICPO1DnSensorCUDA::unpackMessage(
   // - use input normals
   size_t n_old_measurements = correspondences_->dataset.points.size();
   size_t n_new_measurements = msg->o1dn.data.ranges.size();
-  if(n_new_measurements > n_old_measurements)
+  if(n_new_measurements != n_old_measurements)
   {
-    // need to resize buffers
+    // Keep dataset and model buffers exactly aligned in both directions.
     correspondences_->dataset.points.resize(n_new_measurements);
     correspondences_->dataset.mask.resize(n_new_measurements);
     dataset_cpu_.points.resize(n_new_measurements);

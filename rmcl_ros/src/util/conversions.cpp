@@ -997,15 +997,25 @@ void estimateModelAndData(
       {
         rm::Vector ps_s = rm::Vector{x, y, z};
         const float range = ps_s.l2norm();
-        ps_s /= range;
-        info.dirs[buffer_id].x = ps_s.x;
-        info.dirs[buffer_id].y = ps_s.y;
-        info.dirs[buffer_id].z = ps_s.z;
-        data.ranges[buffer_id] = range;
+        if(range > 1.0e-6f)
+        {
+          ps_s /= range;
+          info.dirs[buffer_id].x = ps_s.x;
+          info.dirs[buffer_id].y = ps_s.y;
+          info.dirs[buffer_id].z = ps_s.z;
+          data.ranges[buffer_id] = range;
+        }
+        else
+        {
+          info.dirs[buffer_id].x = 1.0;
+          info.dirs[buffer_id].y = 0.0;
+          info.dirs[buffer_id].z = 0.0;
+          data.ranges[buffer_id] = 0.0;
+        }
       }
       else
       {
-        info.dirs[buffer_id].x = 0.0;
+        info.dirs[buffer_id].x = 1.0;
         info.dirs[buffer_id].y = 0.0;
         info.dirs[buffer_id].z = 0.0;
         data.ranges[buffer_id] = 0.0;
@@ -1013,7 +1023,7 @@ void estimateModelAndData(
 
       if(field_mask)
       {
-        data.ranges[buffer_id] = *(data_ptr + field_mask->offset);
+        data.mask[buffer_id] = *(data_ptr + field_mask->offset) != 0;
       }
 
       if(field_normal_x)

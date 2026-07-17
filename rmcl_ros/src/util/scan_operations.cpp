@@ -48,7 +48,7 @@ void filter(
 
 
   o1dn_out.info.orig = o1dn_in.info.orig;
-  o1dn_out.info.dirs.resize(o1dn_in.info.width * o1dn_in.info.height);
+  o1dn_out.info.dirs.resize(o1dn_out.info.width * o1dn_out.info.height);
 
   o1dn_out.info.range_min = std::max(o1dn_in.info.range_min, options.range_min);
   o1dn_out.info.range_max = std::min(o1dn_in.info.range_max, options.range_max);

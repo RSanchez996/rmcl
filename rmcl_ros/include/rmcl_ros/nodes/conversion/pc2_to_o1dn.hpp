@@ -14,6 +14,8 @@
 #include <tf2/convert.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 
+#include <atomic>
+
 
 namespace rmcl
 {
@@ -41,6 +43,7 @@ private:
   // parameters
   std::string sensor_frame_ = "";
   bool debug_cloud_ = false;
+  std::atomic_size_t fixed_width_{0};
 
   FilterOptions2D filter_options_;
   
