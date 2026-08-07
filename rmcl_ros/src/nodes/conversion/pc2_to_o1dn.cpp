@@ -37,12 +37,13 @@ Pc2ToO1DnNode::Pc2ToO1DnNode(
     std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
   sub_pcl_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-    "input", 10, 
-    [=](const sensor_msgs::msg::PointCloud2::ConstSharedPtr& msg) -> void
-    { 
-      cloudCB(msg); 
+    "input",
+    rclcpp::SensorDataQoS(),
+    [this](const sensor_msgs::msg::PointCloud2::ConstSharedPtr& msg)
+    {
+      cloudCB(msg);
     });
-  
+
   callback_handle_ = this->add_on_set_parameters_callback(
           std::bind(&Pc2ToO1DnNode::parametersCallback, this, std::placeholders::_1));
 }
